@@ -53,6 +53,10 @@ class DatasetScore:
     findings: tuple[FindingResult, ...]
     accounts: tuple[AccountResult, ...]
     usage: tuple[tuple[str, int], ...] = ()
+    entries_total: int = 0
+    entries_invalid: int = 0  # proposed entries that failed corrections.validate
+    misstatement_before: int = 0  # sum over accounts of |in-scope errors' correct entries|
+    misstatement_after: int = 0  # the same, left after posting the proposed entries
 
 
 def _answer_entry(rows: list[dict[str, Any]]) -> dict[str, int]:
@@ -64,7 +68,16 @@ def _match(f: Finding, errors: list[dict[str, Any]]) -> dict[str, Any] | None:
     return next((e for e in errors if ids & set(e["je_ids"])), None)
 
 
-def score(report: CloseReport, key: dict[str, Any]) -> DatasetScore:
+def _misstatement(report: CloseReport, errors: list[dict[str, Any]]) -> tuple[int, int]:
+    """How far the in-scope errors move the TB, before and after the report's correcting entries."""
+    needed = net_of(EntryLine(r["account_code"], r["debit"], r["credit"])
+                    for e in errors if e["in_flux_scope"] for r in e["correct_entry"])
+    posted = net_of(ln for f in report.findings for ln in f.proposed_entry)
+    left = {a: needed.get(a, 0) - posted.get(a, 0) for a in set(needed) | set(posted)}
+    return sum(map(abs, needed.values())), sum(map(abs, left.values()))
+
+
+def score(report: CloseReport, key: dict[str, Any], entries_invalid: int = 0) -> DatasetScore:
     errors = key["errors"]
     matches = {id(f): _match(f, errors) for f in report.findings}
     error_results = []
@@ -85,4 +98,5 @@ def score(report: CloseReport, key: dict[str, Any]) -> DatasetScore:
         raise ValueError(f"report has no assessment for flagged accounts {sorted(missing)}")
     account_results = tuple(AccountResult(a, expected[a], predicted[a]) for a in sorted(expected))
     return DatasetScore(key["meta"]["seed"], key["meta"]["difficulty"], tuple(error_results), finding_results,
-                        account_results, report.usage)
+                        account_results, report.usage, len(report.findings), entries_invalid,
+                        *_misstatement(report, errors))

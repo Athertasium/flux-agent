@@ -24,7 +24,9 @@ from agent.nvidia_client import NVIDIA_MODEL
 from baselines import rules
 from core.findings import CloseReport
 from core.loader import CloseData, load_close
+from corrections.validate import check_report
 from datagen.generate import generate, write
+from detectors.index import build_index
 from evaluation.metrics import by_difficulty
 from evaluation.score import DatasetScore, score
 
@@ -56,7 +58,10 @@ def cache_dir(base: Path, method: str) -> Path:
 def _score_one(method: Method, seed: int, difficulty: str, tmp: Path) -> DatasetScore:
     folder = write(generate(seed, difficulty), tmp)
     key = json.loads((folder / "_answers" / "answer_key.json").read_text(encoding="utf-8"))
-    return score(method(load_close(folder)), key)
+    data = load_close(folder)
+    report = method(data)
+    invalid = sum(not c.ok for c in check_report(build_index(data), report))
+    return score(report, key, entries_invalid=invalid)
 
 
 def evaluate(method: Method, seeds: range, difficulties: tuple[str, ...], cache: Path | None = None,
@@ -88,7 +93,8 @@ def _fmt(v: Any) -> str:
 
 HEADLINE = (("errors_in_scope", "In-scope errors"), ("recall_in_scope", "Recall (in scope)"),
             ("recall_all", "Recall (all)"), ("precision", "Precision"), ("false_findings", "False findings"),
-            ("type_accuracy", "Type correct"), ("entry_exact", "Fix exact"),
+            ("type_accuracy", "Type correct"), ("entry_exact", "Fix exact"), ("entries_valid", "Fixes valid"),
+            ("misstatement_removed", "Misstatement removed"),
             ("label_accuracy", "Account label"), ("error_vs_not_accuracy", "Error vs not"),
             ("false_alarm_rate", "False alarms"), ("missed_error_account_rate", "Missed error accts"))
 

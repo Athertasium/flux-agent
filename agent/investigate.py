@@ -25,6 +25,8 @@ from baselines.rules import assess, default_label, error_label
 from core.findings import AccountAssessment, CloseReport, Finding
 from core.flux import FluxRow, Thresholds, screen
 from core.loader import CloseData, load_close
+from corrections.proforma import before_after, to_markdown
+from corrections.validate import check_report
 from detectors import run_all
 from detectors.index import build_index
 
@@ -114,7 +116,8 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # notes contain the rupee sign
     accounts = [a for a in args.accounts.split(",") if a] or None
     make_client, default_model = PROVIDERS[args.provider]
-    report = investigate(load_close(args.folder), client=make_client(), model=args.model or default_model,
+    data = load_close(args.folder)
+    report = investigate(data, client=make_client(), model=args.model or default_model,
                          workers=args.workers, accounts=accounts)
     target = args.out / args.folder.name
     target.mkdir(parents=True, exist_ok=True)
@@ -124,7 +127,13 @@ def main() -> None:
         print(f"{a.account}  {a.label:<17} {a.note[:110]}")
     for f in report.findings:
         print(f"  ERROR {f.type:<21} {','.join(f.je_ids)}  conf {f.confidence:.2f}  {f.evidence[:90]}")
-    print(f"\nUsage: {dict(report.usage)}\nWrote {target / 'agent_report.json'}")
+    checks = check_report(build_index(data), report)
+    for f, c in zip(report.findings, checks):
+        if not c.ok:
+            print(f"  INVALID fix for {','.join(f.je_ids)}: {'; '.join(c.problems)}")
+    valid = [f for f, c in zip(report.findings, checks) if c.ok]
+    print("\nPro-forma (valid corrections posted):\n" + to_markdown(before_after(data, valid, Thresholds())))
+    print(f"Usage: {dict(report.usage)}\nWrote {target / 'agent_report.json'}")
 
 
 if __name__ == "__main__":
