@@ -1,8 +1,9 @@
 """Score an investigation method over many generated datasets.
 
 Usage:  python -m evaluation.run --method rules --seeds 30 [--difficulties easy,medium,hard]
-In batches: add --cache DIR and run one difficulty (or --start/--seeds range) at a time; a final run over
-everything with the same --cache reuses the saved scores and writes the combined table.
+In batches: add --cache DIR (e.g. evaluation/results/cache; each method gets its own subfolder) and run
+one difficulty (or --start/--seeds range) at a time; a final run over everything with the same --cache
+reuses the saved scores and writes the combined table.
 
 Each dataset is written to disk and read back through core.loader, so the method sees
 exactly what a real run would. Writes evaluation/results/<method>.json and .md.
@@ -19,6 +20,7 @@ from typing import Any, Callable
 
 from agent import investigate as agent
 from agent.loop import AnthropicClient
+from agent.nvidia_client import NVIDIA_MODEL
 from baselines import rules
 from core.findings import CloseReport
 from core.loader import CloseData, load_close
@@ -43,6 +45,12 @@ def methods(workers: int = AGENT_WORKERS) -> dict[str, Method]:
 
 
 METHODS = methods()
+
+
+def cache_dir(base: Path, method: str) -> Path:
+    """Each method gets its own cache folder, so one method never reuses another's scores. The NVIDIA agent's
+    folder also names its model, so changing NVIDIA_MODEL starts a fresh cache."""
+    return base / (f"agent-{NVIDIA_MODEL.replace('/', '_')}" if method == "agent" else method)
 
 
 def _score_one(method: Method, seed: int, difficulty: str, tmp: Path) -> DatasetScore:
@@ -109,12 +117,13 @@ def main() -> None:
     parser.add_argument("--difficulties", default="easy,medium,hard")
     parser.add_argument("--out", type=Path, default=Path("evaluation/results"))
     parser.add_argument("--cache", type=Path, default=None,
-                        help="folder for per-dataset scores: finished datasets are skipped on the next run. "
-                             "Use a new folder whenever the method or model changes.")
+                        help="folder for per-dataset scores, kept in a subfolder per method (and model): "
+                             "finished datasets are skipped on the next run.")
     args = parser.parse_args()
     started = time.perf_counter()
+    cache = cache_dir(args.cache, args.method) if args.cache else None
     scores = evaluate(methods(args.workers)[args.method], range(args.start, args.start + args.seeds),
-                      tuple(args.difficulties.split(",")), args.cache, log=lambda m: print(m, flush=True))
+                      tuple(args.difficulties.split(",")), cache, log=lambda m: print(m, flush=True))
     results = by_difficulty(scores)
     report = to_markdown(args.method, results, time.perf_counter() - started)
     args.out.mkdir(parents=True, exist_ok=True)

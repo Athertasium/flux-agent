@@ -13,7 +13,8 @@ from core.flux import FluxRow, Thresholds
 from core.loader import load_close
 from datagen.generate import generate, write
 from evaluation.metrics import by_difficulty, summarise
-from evaluation.run import evaluate, to_markdown
+from agent.nvidia_client import NVIDIA_MODEL
+from evaluation.run import cache_dir, evaluate, to_markdown
 from evaluation.score import score
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -141,3 +142,10 @@ def test_evaluate_caches_scores_for_batches(tmp_path: Path) -> None:
     assert [d.seed for d in again] == [1, 2] and sorted(p.name for p in tmp_path.iterdir()) == \
         ["easy_seed1.pkl", "easy_seed2.pkl"]
     assert logs[0].startswith("[1/2] easy seed 1: done") and logs[-1] == "[2/2] easy seed 2: cached"
+
+
+def test_cache_dir_is_separate_per_method_and_model(tmp_path: Path) -> None:
+    rules_dir, agent_dir = cache_dir(tmp_path, "rules"), cache_dir(tmp_path, "agent")
+    assert rules_dir.parent == agent_dir.parent == tmp_path and rules_dir != agent_dir
+    assert rules_dir.name == "rules" and agent_dir.name == f"agent-{NVIDIA_MODEL.replace('/', '_')}"
+    assert cache_dir(tmp_path, "agent-claude").name == "agent-claude"
