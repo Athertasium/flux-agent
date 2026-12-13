@@ -20,14 +20,20 @@ from detectors.index import build_index
 METHOD = "rules"
 
 
+def error_label(row: FluxRow, explained: int, t: Thresholds) -> str:
+    """An account with errors: booking_error if the movement left after removing them no longer breaches."""
+    return "mixed" if is_breach(row.prev, row.delta - explained + row.prev, t) else "booking_error"
+
+
+def default_label(row: FluxRow) -> str:
+    """An account without errors, when nothing better is known."""
+    return "business_change" if row.statement == "PL" else "knock_on"
+
+
 def assess(row: FluxRow, findings: list[Finding], t: Thresholds) -> AccountAssessment:
     relevant = [f for f in findings if row.code in f.accounts]
     explained = sum(f.impact_on(row.code) for f in relevant)
-    if relevant:
-        residual = row.delta - explained
-        label = "mixed" if is_breach(row.prev, row.prev + residual, t) else "booking_error"
-    else:
-        label = "business_change" if row.statement == "PL" else "knock_on"
+    label = error_label(row, explained, t) if relevant else default_label(row)
     return AccountAssessment(account=row.code, label=label, delta=row.delta, explained_by_errors=explained,
                              finding_je_ids=tuple(j for f in relevant for j in f.je_ids))
 

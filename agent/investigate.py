@@ -21,7 +21,7 @@ from agent.loop import (ANTHROPIC_MODEL, DEFAULT_MODEL, AccountRun, AnthropicCli
                         review_account)
 from agent.nvidia_client import NvidiaClient
 from agent.tools import ToolBox
-from baselines.rules import assess
+from baselines.rules import assess, default_label, error_label
 from core.findings import AccountAssessment, CloseReport, Finding
 from core.flux import FluxRow, Thresholds, screen
 from core.loader import CloseData, load_close
@@ -29,6 +29,7 @@ from detectors import run_all
 from detectors.index import build_index
 
 DEFAULT_WORKERS = 4
+CLAIMS_CHANGE = ("mixed", "business_change")  # agent labels that assert a real business change
 PROVIDERS = {"nvidia": (NvidiaClient, DEFAULT_MODEL), "anthropic": (AnthropicClient, ANTHROPIC_MODEL)}
 
 
@@ -49,8 +50,22 @@ def _assessment(row: FluxRow, run: AccountRun, findings: Sequence[Finding], fall
         return AccountAssessment(a.account, a.label, a.delta, a.explained_by_errors, a.finding_je_ids,
                                  note=f"agent did not finish ({run.error}); rules label used")
     relevant = [f for f in findings if row.code in f.accounts]
-    return AccountAssessment(row.code, run.review.label, row.delta, sum(f.impact_on(row.code) for f in relevant),
-                             tuple(j for f in relevant for j in f.je_ids), note=run.review.summary)
+    label = final_label(row, run.review.label, findings, t)
+    note = run.review.summary if label == run.review.label else \
+        f"{run.review.summary} [label {label} set by code; agent said {run.review.label}]"
+    return AccountAssessment(row.code, label, row.delta, sum(f.impact_on(row.code) for f in relevant),
+                             tuple(j for f in relevant for j in f.je_ids), note=note)
+
+
+def final_label(row: FluxRow, agent_label: str, findings: Sequence[Finding], t: Thresholds) -> str:
+    """Label consistent with the findings. An account an error touches is mixed only if the agent saw a real
+    change AND the movement left after the errors still breaches; otherwise booking_error. The agent's
+    judgement is kept for accounts no error touches (business change, knock-on or normal volatility)."""
+    relevant = [f for f in findings if row.code in f.accounts]
+    if relevant:
+        rest_breaches = error_label(row, sum(f.impact_on(row.code) for f in relevant), t) == "mixed"
+        return "mixed" if rest_breaches and agent_label in CLAIMS_CHANGE else "booking_error"
+    return default_label(row) if agent_label in ("booking_error", "mixed") else agent_label
 
 
 def _safe_review(client: ModelClient, model: str, box: ToolBox, row: FluxRow, t: Thresholds) -> AccountRun:

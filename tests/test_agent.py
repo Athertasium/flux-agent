@@ -11,12 +11,12 @@ from typing import Any, Callable
 
 import pytest
 
-from agent.investigate import investigate, merge_findings
+from agent.investigate import final_label, investigate, merge_findings
 from agent.loop import DEFAULT_MODEL, AccountRun, AnthropicClient, Usage, review_account
 from agent.submission import SubmissionError, parse_submission
 from agent.tools import ToolBox, ToolError
 from core.findings import EntryLine, Finding
-from core.flux import Thresholds, screen
+from core.flux import FluxRow, Thresholds, screen
 from core.loader import load_close
 from datagen.generate import generate, write
 from detectors.index import build_index
@@ -234,3 +234,39 @@ def test_api_failure_falls_back_to_rules_label(medium: tuple[Path, dict]) -> Non
     report = investigate(load_close(medium[0]), client=FakeClient(broken), accounts=["6100"])
     (a,) = report.assessments
     assert a.label == "booking_error" and "model call failed" in a.note and "503" in report.notes[0]
+
+
+def _dup(amount: int, account: str = "6610") -> Finding:
+    entry = (EntryLine("2100", debit=amount), EntryLine(account, credit=amount))
+    return Finding("duplicate", ("J1",), (account,), amount, 0.9, "", entry, "agent")
+
+
+PL_ROW = FluxRow("6610", "Repairs", "PL", 1_000_000, 1_200_000, True)
+BS_ROW = FluxRow("1200", "Receivables", "BS", 1_000_000, 1_200_000, True)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("agent_label", ["mixed", "booking_error", "business_change", "knock_on"])
+def test_code_sets_booking_error_when_errors_explain_the_movement(agent_label: str) -> None:
+    assert final_label(PL_ROW, agent_label, [_dup(200_000)], Thresholds()) == "booking_error"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("agent_label", "expected"), [("mixed", "mixed"), ("business_change", "mixed"),
+                                                       ("booking_error", "booking_error"),
+                                                       ("normal_volatility", "booking_error")])
+def test_mixed_needs_a_claimed_change_and_a_rest_that_still_breaches(agent_label: str, expected: str) -> None:
+    assert final_label(PL_ROW, agent_label, [_dup(50_000)], Thresholds()) == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("agent_label", ["business_change", "knock_on", "normal_volatility"])
+def test_agent_label_kept_when_no_error_touches_the_account(agent_label: str) -> None:
+    other = _dup(200_000, account="6500")
+    assert final_label(BS_ROW, agent_label, [other], Thresholds()) == agent_label
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("row", "expected"), [(PL_ROW, "business_change"), (BS_ROW, "knock_on")])
+def test_error_label_without_an_error_falls_back_by_statement(row: FluxRow, expected: str) -> None:
+    assert final_label(row, "mixed", [], Thresholds()) == expected
