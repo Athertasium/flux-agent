@@ -1,0 +1,13 @@
+[project]
+name = "flux-agent"
+version = "0.1.0"
+description = "Month-end flux analysis agent with a synthetic GL test bed"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = ["unit", "integration"]
+
+[tool.ruff]
+line-length = 120
