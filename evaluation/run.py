@@ -49,14 +49,15 @@ def methods(workers: int = AGENT_WORKERS) -> dict[str, Method]:
 METHODS = methods()
 
 
-def cache_dir(base: Path, method: str) -> Path:
+def cache_dir(base: Path, method: str, generator: str = "A") -> Path:
     """Each method gets its own cache folder, so one method never reuses another's scores. The NVIDIA agent's
-    folder also names its model, so changing NVIDIA_MODEL starts a fresh cache."""
-    return base / (f"agent-{NVIDIA_MODEL.replace('/', '_')}" if method == "agent" else method)
+    folder also names its model, so changing NVIDIA_MODEL starts a fresh cache; generator B gets "-B"."""
+    name = f"agent-{NVIDIA_MODEL.replace('/', '_')}" if method == "agent" else method
+    return base / (name if generator == "A" else f"{name}-{generator}")
 
 
-def _score_one(method: Method, seed: int, difficulty: str, tmp: Path) -> DatasetScore:
-    folder = write(generate(seed, difficulty), tmp)
+def _score_one(method: Method, seed: int, difficulty: str, tmp: Path, generator: str = "A") -> DatasetScore:
+    folder = write(generate(seed, difficulty, generator), tmp)
     key = json.loads((folder / "_answers" / "answer_key.json").read_text(encoding="utf-8"))
     data = load_close(folder)
     report = method(data)
@@ -65,7 +66,7 @@ def _score_one(method: Method, seed: int, difficulty: str, tmp: Path) -> Dataset
 
 
 def evaluate(method: Method, seeds: range, difficulties: tuple[str, ...], cache: Path | None = None,
-             log: Callable[[str], None] = lambda _: None) -> list[DatasetScore]:
+             log: Callable[[str], None] = lambda _: None, generator: str = "A") -> list[DatasetScore]:
     """Score every (difficulty, seed). With cache, each score is saved as it finishes and reused on later
     runs, so a long run can be split into batches or resumed after a stop."""
     scores, jobs = [], [(d, s) for d in difficulties for s in seeds]
@@ -77,7 +78,7 @@ def evaluate(method: Method, seeds: range, difficulties: tuple[str, ...], cache:
                 log(f"[{i}/{len(jobs)}] {d} seed {s}: cached")
                 continue
             started = time.perf_counter()
-            scores.append(_score_one(method, s, d, Path(tmp)))
+            scores.append(_score_one(method, s, d, Path(tmp), generator))
             if hit:
                 hit.parent.mkdir(parents=True, exist_ok=True)
                 hit.write_bytes(pickle.dumps(scores[-1]))
@@ -121,17 +122,20 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=AGENT_WORKERS, help="parallel accounts for agent methods")
     parser.add_argument("--start", type=int, default=0, help="first seed (for running seeds in batches)")
     parser.add_argument("--difficulties", default="easy,medium,hard")
+    parser.add_argument("--generator", choices=("A", "B"), default="A", help="B is the held-out test set")
     parser.add_argument("--out", type=Path, default=Path("evaluation/results"))
     parser.add_argument("--cache", type=Path, default=None,
                         help="folder for per-dataset scores, kept in a subfolder per method (and model): "
                              "finished datasets are skipped on the next run.")
     args = parser.parse_args()
     started = time.perf_counter()
-    cache = cache_dir(args.cache, args.method) if args.cache else None
+    cache = cache_dir(args.cache, args.method, args.generator) if args.cache else None
     scores = evaluate(methods(args.workers)[args.method], range(args.start, args.start + args.seeds),
-                      tuple(args.difficulties.split(",")), cache, log=lambda m: print(m, flush=True))
+                      tuple(args.difficulties.split(",")), cache, log=lambda m: print(m, flush=True),
+                      generator=args.generator)
     results = by_difficulty(scores)
-    report = to_markdown(args.method, results, time.perf_counter() - started)
+    label = args.method if args.generator == "A" else f"{args.method} (generator {args.generator})"
+    report = to_markdown(label, results, time.perf_counter() - started)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / f"{args.method}.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     (args.out / f"{args.method}.md").write_text(report, encoding="utf-8")

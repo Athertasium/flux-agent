@@ -14,6 +14,7 @@ from core.loader import load_close
 from datagen.generate import generate, write
 from evaluation.metrics import by_difficulty, summarise
 from agent.nvidia_client import NVIDIA_MODEL
+from evaluation.compare import compare
 from evaluation.run import cache_dir, evaluate, to_markdown
 from evaluation.score import score
 
@@ -149,3 +150,15 @@ def test_cache_dir_is_separate_per_method_and_model(tmp_path: Path) -> None:
     assert rules_dir.parent == agent_dir.parent == tmp_path and rules_dir != agent_dir
     assert rules_dir.name == "rules" and agent_dir.name == f"agent-{NVIDIA_MODEL.replace('/', '_')}"
     assert cache_dir(tmp_path, "agent-claude").name == "agent-claude"
+
+
+def test_cache_dir_separates_generator_b(tmp_path: Path) -> None:
+    assert cache_dir(tmp_path, "rules", "B").name == "rules-B" and cache_dir(tmp_path, "rules").name == "rules"
+
+
+@pytest.mark.integration
+def test_evaluate_runs_on_generator_b_and_compare_shows_the_gap() -> None:
+    a = by_difficulty(evaluate(investigate, range(0, 1), ("easy",)))
+    b = by_difficulty(evaluate(investigate, range(0, 1), ("easy",), generator="B"))
+    report = compare(a, b, "rules")
+    assert "| Recall (in scope) |" in report and "B - A" in report and "| transposition |" in report
