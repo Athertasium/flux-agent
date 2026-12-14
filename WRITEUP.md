@@ -43,22 +43,34 @@ The A-vs-B gap is the honest number. Recall barely drops, but on B the rules oft
 the wrong story (type and fix accuracy fall 12 points), so far less of the misstatement is actually removed.
 Validation still passes 100%, which says the validator checks *well-formed*, not *right*.
 
-**Agent vs rules** (NVIDIA-hosted Nemotron; same 5 generator-A datasets, 2 easy + 2 medium + 1 hard):
+**Agent vs rules on both generators** (NVIDIA-hosted Nemotron). The same 5 seeds per generator: easy 0–1,
+medium 0–1 and hard 0. Generator A has 31 in-scope errors and B has 33:
 
-| Metric | Rules | Agent |
-|---|---:|---:|
-| Recall in scope, easy + medium | 90.5% | 85.7% |
-| Recall in scope, hard seed 0 | 80.0% | 80.0% |
-| Precision | 100% | 100% |
-| Account label, easy + medium | 89.5% | 86.3% |
-| Account label, hard seed 0 | 91.7% | 79.2% |
-| False alarms on non-error accounts | 0.0% | 1.5% |
+| Metric | Rules A | Agent A | Rules B | Agent B |
+|---|---:|---:|---:|---:|
+| Recall in scope | 87.1% | 83.9% | 81.8% | 81.8% |
+| Precision | 100% | 100% | 100% | 100% |
+| Correct error type / exact fix | 100% | 100% | 81.5% | **100%** |
+| Account label exact | 89.9% | 84.9% | 82.4% | **89.6%** |
+| Misstatement removed | 90.8% | (not recorded) | 65.0% | 64.6% |
+| False alarms on non-error accounts | 0.0% | 1.2% | 0.0% | 0.0% |
 
-On this small sample the agent **did not beat the rules baseline**, so milestone 4's bar ("beats rules on
-precision without losing recall") is not met. Precision was already 100% for both, leaving the agent no room
-to win there, and on medium it missed a duplicate the rules caught. Runs were slow (18–37 minutes per dataset
-under the provider's rate limits), which is why the sample stops at five. A run on generator B, where the rules
-lose most, is the comparison that matters and has not been made.
+**On the data the detectors were tuned on (A), the agent trails the rules.** It missed a duplicate and
+labelled fewer accounts correctly. **On held-out data (B), it holds up where the rules break.** The recall is
+the same: both find the same 27 errors. But the agent named the right error and built the exact fix for
+every one, while the rules got 5 of the 27 wrong. The agent also labelled 7 points more accounts correctly,
+with no false alarms.
+
+That is the case for the agent: the rules are brittle when the errors look different from the ones they were
+written for, and the agent is not. It does not help with what neither method finds. Misstatement removed is
+weighted by rupees and dominated by the errors both methods miss (every transposition, plus one duplicate).
+So it stays at about 65% for both, and the rules' mistyped fixes still moved roughly the right amounts.
+
+Milestone 4's bar ("beats rules on precision without losing recall") is not met as written. Precision is
+100% for both, leaving no room to win there. The agent's advantage shows up in type, fix and label accuracy,
+and only on held-out data. This is a small sample: 5 datasets per generator, and the B differences rest on 5
+mistyped findings and a handful of labels. Each run took 11–37 minutes per dataset under the provider's rate
+limits.
 
 **Memo**, 6 datasets: every memo that leaves the pipeline is 100% numerically grounded (first drafts 95.8–99.4%;
 the rest fixed by redraft). LLM-judge score 4.62/5 when fed a perfect investigation, 3.33/5 when fed the rules
@@ -88,12 +100,13 @@ saved run with no model calls.
 - **Digit transpositions are 0% found** by every method: on vendors whose bills always vary, nothing in the GL
   shows the true amount.
 - **The LLM-only baseline** (whole GL in context, no tools) from the plan was not built.
-- **The agent sample is five datasets**; differences of a few points are within noise.
+- **The agent sample is five datasets per generator**; differences of a few points are within noise.
 - **The reviewer UI is local and single-user**: decisions are a JSON file, with no sign-off trail or auth.
 
 ## What I would do next
 
-1. Score the agent on generator B, where the rules lose 55 points of misstatement removed.
+1. Score the agent on more generator-B seeds, to confirm the type and label gains outside this 5-dataset
+   sample.
 2. Build the LLM-only baseline to complete the three-way comparison.
 3. Run a faster or cached model so 30-seed agent runs are practical.
 4. Feed reviewer decisions back as labelled data for the detectors and the agent prompt.

@@ -5,7 +5,8 @@ Month-end flux analysis agent. Results, limitations and design: [WRITEUP.md](WRI
 - **M1 (done):** synthetic close dataset with planted errors and an answer key.
 - **M2 (done):** input loader with validation, flux screen, variance bridge and evidence pack.
 - **M3 (done):** five rule-based detectors, a rules-only baseline and the scoring harness.
-- **M4 (done, bar not met):** investigation agent. On 5 scored datasets it ties or trails the rules baseline.
+- **M4 (done):** investigation agent. It trails the rules on generator A, but on held-out B it gets every
+  error type and fix right (rules: 81.5%) and more labels right (89.6% vs 82.4%), at equal recall.
 - **M5 (done):** code validates every correcting entry and posts the valid ones to a pro-forma TB.
 - **M6 (done):** CFO memo, 100% numerically grounded, with an LLM judge.
 - **M7 (done):** held-out error generator B and the A-vs-B report.
