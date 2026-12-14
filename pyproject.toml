@@ -3,6 +3,23 @@ name = "flux-agent"
 version = "0.1.0"
 description = "Month-end flux analysis agent with a synthetic GL test bed"
 requires-python = ">=3.12"
+dependencies = ["openpyxl>=3.1", "requests", "anthropic"]
+
+[project.optional-dependencies]
+ui = ["streamlit>=1.40", "pandas"]
+dev = ["pytest"]
+
+[project.scripts]
+flux-agent = "cli:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["cli"]
+packages = ["agent", "baselines", "core", "corrections", "datagen", "detectors", "evaluation", "memo", "output",
+            "review"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

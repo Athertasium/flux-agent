@@ -25,6 +25,7 @@ from baselines.rules import assess, default_label, error_label
 from core.findings import AccountAssessment, CloseReport, Finding
 from core.flux import FluxRow, Thresholds, screen
 from core.loader import CloseData, load_close
+from core.report_io import report_to_dict
 from corrections.proforma import before_after, to_markdown
 from corrections.validate import check_report
 from detectors import run_all
@@ -98,9 +99,7 @@ def investigate(data: CloseData, client: ModelClient | None = None, model: str =
 
 
 def report_json(report: CloseReport) -> dict:
-    return {"method": report.method, "usage": dict(report.usage), "notes": list(report.notes),
-            "assessments": [asdict(a) for a in report.assessments],
-            "findings": [asdict(f) for f in report.findings]}
+    return report_to_dict(report)
 
 
 def main() -> None:

@@ -174,12 +174,19 @@ def _reconcile(data: CloseData, problems: list[str]) -> None:
 
 
 def load_close(folder: Path | str) -> CloseData:
+    """A close folder holding gl.csv, tb_prev.csv, tb_curr.csv and vendors.csv."""
     folder = Path(folder)
+    return load_files(folder / "tb_prev.csv", folder / "tb_curr.csv", folder / "gl.csv", folder / "vendors.csv")
+
+
+def load_files(tb_prev_path: Path | str, tb_curr_path: Path | str, gl_path: Path | str,
+               vendors_path: Path | str) -> CloseData:
+    """The same checks as load_close, for files with any names (problems still name each file's role)."""
     problems: list[str] = []
-    gl = _parse_gl(_read(folder / "gl.csv", GL_COLUMNS, problems), problems)
-    tb_prev = _parse_tb(_read(folder / "tb_prev.csv", TB_COLUMNS, problems), "tb_prev.csv", problems)
-    tb_curr = _parse_tb(_read(folder / "tb_curr.csv", TB_COLUMNS, problems), "tb_curr.csv", problems)
-    vendors = _parse_vendors(_read(folder / "vendors.csv", VENDOR_COLUMNS, problems), problems)
+    gl = _parse_gl(_read(Path(gl_path), GL_COLUMNS, problems), problems)
+    tb_prev = _parse_tb(_read(Path(tb_prev_path), TB_COLUMNS, problems), "tb_prev.csv", problems)
+    tb_curr = _parse_tb(_read(Path(tb_curr_path), TB_COLUMNS, problems), "tb_curr.csv", problems)
+    vendors = _parse_vendors(_read(Path(vendors_path), VENDOR_COLUMNS, problems), problems)
     if problems:
         raise InputError(problems)
     periods = sorted({ln.period for ln in gl})

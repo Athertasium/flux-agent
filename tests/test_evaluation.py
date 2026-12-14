@@ -19,7 +19,7 @@ from evaluation.run import cache_dir, evaluate, to_markdown
 from evaluation.score import score
 
 ROOT = Path(__file__).resolve().parents[1]
-AGENT_SIDE = ("core", "detectors", "baselines", "agent")
+AGENT_SIDE = ("core", "detectors", "baselines", "agent", "corrections", "memo", "output", "review")
 
 
 def _finding(je: str, kind: str = "duplicate", account: str = "6100", amount: int = 100) -> Finding:

@@ -13,3 +13,8 @@ evaluation/results/
 # Secrets
 .env.local
 .env
+
+# Packaging
+build/
+*.egg-info/
+dist/

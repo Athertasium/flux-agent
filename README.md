@@ -1,11 +1,44 @@
 # flux-agent
 
-Month-end flux analysis agent.
+Month-end flux analysis agent. Results, limitations and design: [WRITEUP.md](WRITEUP.md).
 
 - **M1 (done):** synthetic close dataset with planted errors and an answer key.
 - **M2 (done):** input loader with validation, flux screen, variance bridge and evidence pack.
 - **M3 (done):** five rule-based detectors, a rules-only baseline and the scoring harness.
-- **M4 (built, not yet run live):** Claude investigation agent. Tested offline only; needs `ANTHROPIC_API_KEY`.
+- **M4 (done, bar not met):** investigation agent. On 5 scored datasets it ties or trails the rules baseline.
+- **M5 (done):** code validates every correcting entry and posts the valid ones to a pro-forma TB.
+- **M6 (done):** CFO memo, 100% numerically grounded, with an LLM judge.
+- **M7 (done):** held-out error generator B and the A-vs-B report.
+- **M8 (done):** `flux-agent` CLI, Excel workbook and reviewer UI.
+
+## Quick start
+
+```
+pip install -e .[ui]                                  # or run `python cli.py ...` without installing
+python -m datagen.generate --seed 42 --difficulty medium --out data
+flux-agent run data/seed42_medium                     # rules, offline
+flux-agent review data/seed42_medium                  # accept / reject entries in the browser, then export
+```
+
+`run` writes `out/<name>/report.json`, `flux_workbook.xlsx` and `memo.md`. Other inputs and options:
+
+```
+flux-agent run --prev tb_oct.csv --curr tb_nov.csv --gl gl.csv --vendors vendors.csv --name nov
+flux-agent run data/seed42_medium --method agent --memo     # model investigates and writes the memo prose
+flux-agent run data/seed42_medium --report out/seed42_medium/report.json   # re-export, no model calls
+flux-agent run data/seed42_medium --pct 0.05 --abs 25000    # other flag thresholds
+```
+
+- **Workbook:** Summary | Flux (every account, flagged first, change before and after corrections) | Drivers
+  (bridge per flagged account) | Proposed JEs (one row per entry line: validity, problems, review status,
+  posted, evidence) | Pro-forma TB (books, adjustments, pro-forma, with a zero-check total row). Cells hold
+  numbers code computed, not Excel formulas.
+- **Review:** decisions are saved to `out/<name>/decisions.json`, keyed by the journal the entry corrects. An
+  entry is posted when code found it valid and the reviewer has not rejected it; an invalid entry can never
+  be accepted. `run` reads the same file, so rejected entries stay out of the workbook, pro-forma TB and memo.
+- **Partial runs:** a report that skipped some flagged accounts (agent `--accounts`) gets the rules label for
+  them, with a note in the report and on the Summary sheet.
+- Without `--memo`, the memo has every table but no prose.
 
 ## Run the agent
 
@@ -120,8 +153,14 @@ detectors/  index (journal view), fixes (correcting-entry builders), duplicates,
 baselines/  rules (rules-only investigator)
 agent/      tools, submission, prompts, loop, investigate (CLI)
 evaluation/ score, metrics, run (CLI)
-tests/    test_datagen.py (M1), test_flux.py (M2), test_detectors.py + test_evaluation.py (M3), test_agent.py (M4)
+corrections/ validate (entry checks), proforma (pro-forma TB, before/after flux)
+memo/     facts (fact sheet), assemble (tables), grounding (number check), write (model prose)
+output/   close_view (everything shown, computed once), workbook (Excel)
+review/   decisions (accept/reject, JSON), app (Streamlit reviewer)
+cli.py    flux-agent run | review
+tests/    test_datagen.py (M1), test_flux.py (M2), test_detectors.py + test_evaluation.py (M3), test_agent.py (M4),
+          test_corrections.py (M5), test_memo*.py (M6), test_datagen_b.py (M7), test_polish.py (M8)
 
-Agent-side code (`core/`, `detectors/`, `baselines/`, `agent/`) never imports `datagen` or `evaluation`;
+Agent-side code (`core/`, `detectors/`, `baselines/`, `agent/`, `corrections/`, `memo/`, `output/`, `review/`) never imports `datagen` or `evaluation`;
 a test enforces this.
 ```
