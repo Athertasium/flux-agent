@@ -72,6 +72,38 @@ and only on held-out data. This is a small sample: 5 datasets per generator, and
 mistyped findings and a handful of labels. Each run took 11–37 minutes per dataset under the provider's rate
 limits.
 
+**LLM-only baseline** (same model, whole close in one prompt, no tools; code still builds the entries). It was
+scored on 8 of the planned 10 datasets: all 5 on A, but only easy 0, easy 1 and medium 0 on B, because the run
+was stopped after repeated API connection failures. The B columns below use those same 3 datasets for every
+method, so they differ from the 5-dataset table above. In-scope errors: 31 on A, 16 on B.
+
+| Metric | Rules A | LLM-only A | Agent A | Rules B (3) | LLM-only B (3) | Agent B (3) |
+|---|---:|---:|---:|---:|---:|---:|
+| Recall in scope | 87.1% | 80.7% | 83.9% | 81.2% | **50.0%** | 81.2% |
+| Precision | 100% | 100% | 100% | 100% | 100% | 100% |
+| Correct error type / exact fix | 100% | 100% | 100% | 76.9% | 100% | 100% |
+| Error account vs not | 99.2% | 96.6% | 98.3% | 96.0% | 86.8% | 96.0% |
+| Account label exact | 89.9% | 65.5% | 84.9% | 82.9% | 61.8% | 89.5% |
+| Misstatement removed | 90.8% | 88.3% | (not recorded) | 61.0% | 40.9% | 61.2% |
+| Model calls | 0 | 9 | 807 | 0 | 7 | 521 |
+
+- **What it reports is right.** It made no false findings, and every error it found had the right type and exact
+  fix, on B as well as A. Of the 3 errors the rules mistyped on these B datasets, it
+  got 2 fully right and missed the third.
+- **What it lacks is coverage.** On A it found 25 errors to the agent's 26, which is no real difference. On B it
+  found 8 of 16 where the rules and the agent found 13. Four of those five extra misses are in one dataset
+  (medium 0: 1 of 6 found); on the two easy ones it found 7 of 10 to their 8.
+- **That one dataset is unexplained.** It used all 3 submission attempts, and only the last attempt's valid parts
+  are kept. The saved scores do not include the report notes, so a model miss cannot be told apart from an
+  error it named but submitted in a form the code rejected.
+- **The label gap is not a fair test.** Most label misses (37 of 41 on A, 17 of 29 on B) are knock-on accounts
+  called business change. The agent's prompt lists which accounts are knock-on (bank, GST, inventory...) and the
+  LLM-only prompt does not. Part of the gap may be the prompt, not the missing tools.
+- **It is far cheaper:** on A, 0.86M input tokens against the agent's 3.7M, and 4–9 minutes per dataset.
+
+The B result leans towards the agent's tools helping it find more, but with 3 datasets, one of them unexplained,
+it does not establish that.
+
 **Memo**, 6 datasets: every memo that leaves the pipeline is 100% numerically grounded (first drafts 95.8–99.4%;
 the rest fixed by redraft). LLM-judge score 4.62/5 when fed a perfect investigation, 3.33/5 when fed the rules
 baseline's, because the memo faithfully repeats the investigator's mislabels.
@@ -99,7 +131,8 @@ saved run with no model calls.
   are out of scope by design.
 - **Digit transpositions are 0% found** by every method: on vendors whose bills always vary, nothing in the GL
   shows the true amount.
-- **The LLM-only baseline** (whole GL in context, no tools) from the plan was not built.
+- **The LLM-only comparison is incomplete:** B medium 1 and hard 0 were not scored, and its prompt defines
+  knock-on accounts less fully than the agent's, so its label scores are not like for like.
 - **The agent sample is five datasets per generator**; differences of a few points are within noise.
 - **The reviewer UI is local and single-user**: decisions are a JSON file, with no sign-off trail or auth.
 
@@ -107,6 +140,7 @@ saved run with no model calls.
 
 1. Score the agent on more generator-B seeds, to confirm the type and label gains outside this 5-dataset
    sample.
-2. Build the LLM-only baseline to complete the three-way comparison.
+2. Give the LLM-only prompt the agent's label definitions, save report notes with each score, and re-score it on
+   all 10 datasets.
 3. Run a faster or cached model so 30-seed agent runs are practical.
 4. Feed reviewer decisions back as labelled data for the detectors and the agent prompt.

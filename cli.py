@@ -52,7 +52,8 @@ def parser() -> argparse.ArgumentParser:
     sub = root.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run", help="investigate a close; write report, workbook and memo")
     _inputs(run)
-    run.add_argument("--method", choices=("rules", "agent"), default="rules")
+    run.add_argument("--method", choices=("rules", "llm-only", "agent"), default="rules",
+                     help="llm-only: whole close in one prompt, no tools (a baseline, not the product)")
     run.add_argument("--report", type=Path, help="reuse a saved report.json instead of investigating")
     run.add_argument("--memo", action="store_true", help="have the model write the memo's prose")
     run.add_argument("--provider", choices=("nvidia", "anthropic"), default="nvidia")
@@ -87,8 +88,11 @@ def investigate(args: argparse.Namespace, data: CloseData, t: Thresholds) -> Clo
     if args.method == "rules":
         from baselines import rules
         return rules.investigate(data, t)
-    from agent.investigate import investigate as agent_investigate
     client, model = _client(args)
+    if args.method == "llm-only":
+        from baselines import llm_only
+        return llm_only.investigate(data, client=client, model=model, t=t)
+    from agent.investigate import investigate as agent_investigate
     return agent_investigate(data, client=client, model=model, t=t)
 
 

@@ -150,6 +150,7 @@ def test_cache_dir_is_separate_per_method_and_model(tmp_path: Path) -> None:
     assert rules_dir.parent == agent_dir.parent == tmp_path and rules_dir != agent_dir
     assert rules_dir.name == "rules" and agent_dir.name == f"agent-{NVIDIA_MODEL.replace('/', '_')}"
     assert cache_dir(tmp_path, "agent-claude").name == "agent-claude"
+    assert cache_dir(tmp_path, "llm-only").name == f"llm-only-{NVIDIA_MODEL.replace('/', '_')}" != agent_dir.name
 
 
 def test_cache_dir_separates_generator_b(tmp_path: Path) -> None:

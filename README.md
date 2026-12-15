@@ -64,6 +64,7 @@ python -m evaluation.run --method agent-sonnet --seeds 2              # cheaper 
 ```
 python -m evaluation.run --method rules --seeds 30            # flux-scoped (the product)
 python -m evaluation.run --method rules-fullscan --seeds 30   # every journal, for comparison
+python -m evaluation.run --method llm-only --seeds 2          # whole close in one prompt, no tools (needs NVIDIA_API_KEY)
 ```
 
 Generates the datasets, runs the method on them through `core.loader` (exactly the agent's inputs), scores against the answer keys, and writes `evaluation/results/<method>.md` and `.json`. Any method that returns a `core.findings.CloseReport` can be scored this way; the LLM agent in M4 plugs in here.
@@ -151,7 +152,7 @@ datagen/  coa, profiles, ledger (JE model + calendar), entries, sales, purchases
 core/     loader (validated inputs), tb, flux (screen), bridge (variance drivers),
           formatting (₹ lakh/crore), evidence (pack + CLI), findings (output model)
 detectors/  index (journal view), fixes (correcting-entry builders), duplicates, wrong_period, misclassification, accruals, transposition
-baselines/  rules (rules-only investigator)
+baselines/  rules (rules-only investigator), llm_only + llm_only_prompt (whole close in one prompt, no tools)
 agent/      tools, submission, prompts, loop, investigate (CLI)
 evaluation/ score, metrics, run (CLI)
 corrections/ validate (entry checks), proforma (pro-forma TB, before/after flux)
@@ -160,7 +161,8 @@ output/   close_view (everything shown, computed once), workbook (Excel)
 review/   decisions (accept/reject, JSON), app (Streamlit reviewer)
 cli.py    flux-agent run | review
 tests/    test_datagen.py (M1), test_flux.py (M2), test_detectors.py + test_evaluation.py (M3), test_agent.py (M4),
-          test_corrections.py (M5), test_memo*.py (M6), test_datagen_b.py (M7), test_polish.py (M8)
+          test_corrections.py (M5), test_memo*.py (M6), test_datagen_b.py (M7), test_polish.py (M8),
+          test_llm_only.py (LLM-only baseline)
 
 Agent-side code (`core/`, `detectors/`, `baselines/`, `agent/`, `corrections/`, `memo/`, `output/`, `review/`) never imports `datagen` or `evaluation`;
 a test enforces this.

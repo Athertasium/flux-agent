@@ -21,7 +21,7 @@ from typing import Any, Callable
 from agent import investigate as agent
 from agent.loop import AnthropicClient
 from agent.nvidia_client import NVIDIA_MODEL
-from baselines import rules
+from baselines import llm_only, rules
 from core.findings import CloseReport
 from core.loader import CloseData, load_close
 from corrections.validate import check_report
@@ -39,6 +39,7 @@ def methods(workers: int = AGENT_WORKERS) -> dict[str, Method]:
         "rules": rules.investigate,
         "rules-fullscan": lambda data: rules.investigate(data, scoped=False),
         "agent": lambda data: agent.investigate(data, workers=workers),  # NVIDIA, model from NVIDIA_MODEL
+        "llm-only": llm_only.investigate,  # whole close in one prompt, no tools; NVIDIA_MODEL
         "agent-claude": lambda data: agent.investigate(data, client=AnthropicClient(), model="claude-opus-5-5",
                                                        workers=workers),
         "agent-sonnet": lambda data: agent.investigate(data, client=AnthropicClient(), model="claude-sonnet-5-5",
@@ -50,9 +51,9 @@ METHODS = methods()
 
 
 def cache_dir(base: Path, method: str, generator: str = "A") -> Path:
-    """Each method gets its own cache folder, so one method never reuses another's scores. The NVIDIA agent's
-    folder also names its model, so changing NVIDIA_MODEL starts a fresh cache; generator B gets "-B"."""
-    name = f"agent-{NVIDIA_MODEL.replace('/', '_')}" if method == "agent" else method
+    """Each method gets its own cache folder, so one method never reuses another's scores. The NVIDIA agent and
+    LLM-only folders also name the model, so changing NVIDIA_MODEL starts a fresh cache; generator B gets "-B"."""
+    name = f"{method}-{NVIDIA_MODEL.replace('/', '_')}" if method in ("agent", "llm-only") else method
     return base / (name if generator == "A" else f"{name}-{generator}")
 
 

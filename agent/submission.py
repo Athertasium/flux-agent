@@ -101,6 +101,22 @@ def _finding(ix: Index, e: dict[str, Any], entry: tuple[EntryLine, ...]) -> Find
                    detector="agent")
 
 
+def check_error(ix: Index, e: dict[str, Any], where: str) -> tuple[Finding | None, str | None]:
+    """One submitted error -> (finding, None), or (None, problem). Code builds the entry from the journal."""
+    if e.get("type") not in ERROR_TYPES:
+        return None, f"{where}.type must be one of {list(ERROR_TYPES)}"
+    try:
+        confidence_ok = 0 <= float(e.get("confidence", -1)) <= 1
+    except (TypeError, ValueError):
+        confidence_ok = False
+    if not confidence_ok:
+        return None, f"{where}.confidence must be between 0 and 1"
+    try:
+        return _finding(ix, e, _entry(ix, e)), None
+    except FixError as exc:
+        return None, f"{where} ({e.get('type')} {e.get('je_id')}): {exc}"
+
+
 def parse_submission(ix: Index, account: str, args: dict[str, Any]) -> AccountReview:
     problems: list[str] = []
     if args.get("account_code") != account:
@@ -109,16 +125,11 @@ def parse_submission(ix: Index, account: str, args: dict[str, Any]) -> AccountRe
         problems.append(f"label must be one of {list(ACCOUNT_LABELS)}")
     findings = []
     for i, e in enumerate(args.get("errors") or []):
-        if e.get("type") not in ERROR_TYPES:
-            problems.append(f"errors[{i}].type must be one of {list(ERROR_TYPES)}")
-            continue
-        if not 0 <= float(e.get("confidence", -1)) <= 1:
-            problems.append(f"errors[{i}].confidence must be between 0 and 1")
-            continue
-        try:
-            findings.append(_finding(ix, e, _entry(ix, e)))
-        except FixError as exc:
-            problems.append(f"errors[{i}] ({e.get('type')} {e.get('je_id')}): {exc}")
+        finding, problem = check_error(ix, e, f"errors[{i}]")
+        if finding:
+            findings.append(finding)
+        if problem:
+            problems.append(problem)
     drivers = tuple(Driver(d.get("description", ""), d.get("category", "unexplained"), tuple(d.get("je_ids") or ()))
                     for d in args.get("drivers") or [])
     bad = [d.category for d in drivers if d.category not in DRIVER_CATEGORIES]
